@@ -19,6 +19,7 @@ macro_rules! cms_define {
             k_num: usize,
             reset_idx: usize,
             phantom_k: PhantomData<K>,
+            width: usize,
         }
 
         impl<K> $CountMinSketch<K>
@@ -43,6 +44,76 @@ macro_rules! cms_define {
                     k_num,
                     reset_idx: 0,
                     phantom_k: PhantomData,
+                    width,
+                };
+                Ok(cms)
+            }
+
+            pub fn new_with_seed(
+                capacity: usize,
+                probability: f64,
+                tolerance: f64,
+                seed: [u8; 32],
+            ) -> Result<Self, &'static str> {
+                let width = Self::optimal_width(capacity, tolerance);
+                let k_num = Self::optimal_k_num(probability);
+                let counters: Vec<Vec<$Counter>> = vec![vec![0; width]; k_num];
+                let offsets = vec![0; k_num];
+                let mut k1 = [0u8; 16];
+                let mut k2 = [0u8; 16];
+                k1.copy_from_slice(&seed[0..16]);
+                k2.copy_from_slice(&seed[16..32]);
+                let hashers = [Self::sip_new_with_key(&k1), Self::sip_new_with_key(&k2)];
+                let cms = $CountMinSketch {
+                    counters,
+                    offsets,
+                    hashers,
+                    mask: Self::mask(width),
+                    k_num,
+                    reset_idx: 0,
+                    phantom_k: PhantomData,
+                    width,
+                };
+                Ok(cms)
+            }
+
+            /*Note this implementation does not work*/
+            //TODO Use optimal width in this
+            pub fn new_by_dimensions(width: usize, depth: usize) -> Result<Self, &'static str> {
+                let counters: Vec<Vec<$Counter>> = vec![vec![0; width]; depth];
+                let offsets = vec![0; depth];
+                let hashers = [Self::sip_new(), Self::sip_new()];
+                let cms = $CountMinSketch {
+                    counters,
+                    offsets,
+                    hashers,
+                    mask: Self::mask(width),
+                    k_num: depth,
+                    reset_idx: 0,
+                    phantom_k: PhantomData,
+                    width,
+                };
+                Ok(cms)
+            }
+            
+            //TODO Use optimal width in this
+            pub fn new_by_dimensions_with_seed(width: usize, depth: usize, seed: [u8; 32]) -> Result<Self, &'static str> {
+                let counters: Vec<Vec<$Counter>> = vec![vec![0; width]; depth];
+                let offsets = vec![0; depth];
+                let mut k1 = [0u8; 16];
+                let mut k2 = [0u8; 16];
+                k1.copy_from_slice(&seed[0..16]);
+                k2.copy_from_slice(&seed[16..32]);
+                let hashers = [Self::sip_new_with_key(&k1), Self::sip_new_with_key(&k2)];
+                let cms = $CountMinSketch {
+                    counters,
+                    offsets,
+                    hashers,
+                    mask: Self::mask(width),
+                    k_num: depth,
+                    reset_idx: 0,
+                    phantom_k: PhantomData,
+                    width,
                 };
                 Ok(cms)
             }
@@ -159,6 +230,10 @@ macro_rules! cms_define {
                 FastHasher::new_with_keys(rng.next_u64(), rng.next_u64())
             }
 
+            fn sip_new_with_key(key: &[u8; 16]) -> FastHasher {
+                FastHasher::new_with_key(key)
+            }
+            
             fn offset<Q: ?Sized>(&self, hashes: &mut [u64; 2], key: &Q, k_i: usize) -> usize
             where
                 Q: Hash,
@@ -176,6 +251,14 @@ macro_rules! cms_define {
                         as usize
                         & self.mask
                 }
+            }
+
+            pub fn width(&self) -> usize {
+                self.width
+            }
+
+            pub fn depth(&self) -> usize {
+                self.k_num
             }
         }
     };
@@ -225,5 +308,13 @@ mod tests {
         for key in 0..100 {
             assert!(cms.estimate(&key) < 11_000);
         }
+    }
+
+    #[test]
+    fn test_new_by_dimension() {
+        use crate::CountMinSketch16;
+        let cms = CountMinSketch16::<&str>::new_by_dimensions(100, 5).unwrap();
+        assert!(cms.width() == 100);
+        assert!(cms.depth() == 5);
     }
 }
