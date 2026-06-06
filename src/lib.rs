@@ -78,27 +78,27 @@ macro_rules! cms_define {
             }
 
             /*Note this implementation does not work*/
-            //TODO Use optimal width in this
             pub fn new_by_dimensions(width: usize, depth: usize) -> Result<Self, &'static str> {
-                let counters: Vec<Vec<$Counter>> = vec![vec![0; width]; depth];
+                let optimal_width = max(2,width).checked_next_power_of_two().expect("Width would be way too large");
+                let counters: Vec<Vec<$Counter>> = vec![vec![0; optimal_width]; depth];
                 let offsets = vec![0; depth];
                 let hashers = [Self::sip_new(), Self::sip_new()];
                 let cms = $CountMinSketch {
                     counters,
                     offsets,
                     hashers,
-                    mask: Self::mask(width),
+                    mask: Self::mask(optimal_width),
                     k_num: depth,
                     reset_idx: 0,
                     phantom_k: PhantomData,
-                    width,
+                    width: optimal_width,
                 };
                 Ok(cms)
             }
             
-            //TODO Use optimal width in this
             pub fn new_by_dimensions_with_seed(width: usize, depth: usize, seed: [u8; 32]) -> Result<Self, &'static str> {
-                let counters: Vec<Vec<$Counter>> = vec![vec![0; width]; depth];
+                let optimal_width = max(2,width).checked_next_power_of_two().expect("Width would be way too large");
+                let counters: Vec<Vec<$Counter>> = vec![vec![0; optimal_width]; depth];
                 let offsets = vec![0; depth];
                 let mut k1 = [0u8; 16];
                 let mut k2 = [0u8; 16];
@@ -109,11 +109,11 @@ macro_rules! cms_define {
                     counters,
                     offsets,
                     hashers,
-                    mask: Self::mask(width),
+                    mask: Self::mask(optimal_width),
                     k_num: depth,
                     reset_idx: 0,
                     phantom_k: PhantomData,
-                    width,
+                    width: optimal_width,
                 };
                 Ok(cms)
             }
@@ -313,8 +313,13 @@ mod tests {
     #[test]
     fn test_new_by_dimension() {
         use crate::CountMinSketch16;
-        let cms = CountMinSketch16::<&str>::new_by_dimensions(100, 5).unwrap();
-        assert!(cms.width() == 100);
+        let cms = CountMinSketch16::<&str>::new_by_dimensions(4, 5).unwrap();
+        assert!(cms.width() == 4);
         assert!(cms.depth() == 5);
+
+        let cms2 = CountMinSketch16::<&str>::new_by_dimensions(5, 5).unwrap();
+        assert!(cms2.width() == 8);
+        assert!(cms2.depth() == 5);
+
     }
 }
