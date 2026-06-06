@@ -77,7 +77,6 @@ macro_rules! cms_define {
                 Ok(cms)
             }
 
-            /*Note this implementation does not work*/
             pub fn new_by_dimensions(width: usize, depth: usize) -> Result<Self, &'static str> {
                 let optimal_width = max(2,width).checked_next_power_of_two().expect("Width would be way too large");
                 let counters: Vec<Vec<$Counter>> = vec![vec![0; optimal_width]; depth];
